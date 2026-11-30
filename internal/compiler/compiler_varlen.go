@@ -65,12 +65,8 @@ func (c *Compiler) processVarLenStep(
 				case strings.ToLower(c.schema.EdgeToCol), "to", "to_id":
 					edgeFilterConds = append(edgeFilterConds, "e."+c.schema.EdgeToCol+" = "+valSQL)
 				default:
-					extractFn := c.schema.Dialect.JSONExtract
-					if c.isNumericExpr(v) {
-						extractFn = c.schema.Dialect.JSONExtractNumber
-					}
 					edgeFilterConds = append(edgeFilterConds,
-						extractFn("e."+c.schema.EdgePropsCol, k)+" = "+valSQL)
+						c.edgePropSQL("e", k, c.isNumericExpr(v))+" = "+valSQL)
 				}
 			}
 		}

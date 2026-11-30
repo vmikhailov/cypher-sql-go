@@ -22,6 +22,12 @@ type SchemaConfig struct {
 	EdgeKindCol string
 	// EdgePropsCol is the JSON properties column for edges (default: "properties").
 	EdgePropsCol string
+	// NodePromotedProps maps Cypher property names (e.g. "rating", "quality") to physical columns
+	// on NodesTable so the compiler emits direct column references instead of JSON extraction.
+	NodePromotedProps map[string]string
+	// EdgePromotedProps maps Cypher relationship property names (e.g. "weight") to physical columns
+	// on EdgesTable so the compiler emits direct column references instead of JSON extraction.
+	EdgePromotedProps map[string]string
 	// LabelResolver provides an optional hook to override SQL predicates for node labels.
 	LabelResolver func(nodeVar, label string) (string, bool)
 	// MaxPathTraversals caps the maximum number of recursive CTE rows for variable-length paths (default: 50000; <0 disables).

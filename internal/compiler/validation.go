@@ -30,6 +30,23 @@ func SanitizeSQLLiteral(s string) string {
 }
 
 func (c *Compiler) validateQuery(q *ast.Query) error {
+	for prop, col := range c.schema.NodePromotedProps {
+		if err := ValidateIdentifier("promoted node property", prop); err != nil {
+			return err
+		}
+		if err := ValidateIdentifier("promoted node column", col); err != nil {
+			return err
+		}
+	}
+	for prop, col := range c.schema.EdgePromotedProps {
+		if err := ValidateIdentifier("promoted edge property", prop); err != nil {
+			return err
+		}
+		if err := ValidateIdentifier("promoted edge column", col); err != nil {
+			return err
+		}
+	}
+
 	if q == nil {
 		return nil
 	}

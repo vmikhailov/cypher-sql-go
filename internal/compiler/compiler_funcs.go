@@ -414,8 +414,12 @@ func (c *Compiler) compileScalarFunction(lower string, fn ast.FunctionCallExpr) 
 							return fmt.Sprintf("(SELECT _sn.%s FROM %s _sn WHERE _sn.%s = %s)",
 								c.schema.NodePropsCol, c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr), true, nil
 						default:
+							propExpr := c.schema.Dialect.JSONExtract("_sn."+c.schema.NodePropsCol, propName)
+							if col, ok := c.schema.NodePromotedProps[propName]; ok {
+								propExpr = "_sn." + col
+							}
 							return fmt.Sprintf("(SELECT %s FROM %s _sn WHERE _sn.%s = %s)",
-								c.schema.Dialect.JSONExtract("_sn."+c.schema.NodePropsCol, propName),
+								propExpr,
 								c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr), true, nil
 						}
 					}

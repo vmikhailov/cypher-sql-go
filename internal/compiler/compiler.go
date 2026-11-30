@@ -594,12 +594,8 @@ func (c *Compiler) addRelFiltersToConditions(rel ast.RelationshipPattern, escRel
 				case strings.ToLower(c.schema.EdgeToCol), "to", "to_id":
 					*relOnConds = append(*relOnConds, escRel+"."+c.schema.EdgeToCol+" = "+valSQL)
 				default:
-					extractFn := c.schema.Dialect.JSONExtract
-					if c.isNumericExpr(v) {
-						extractFn = c.schema.Dialect.JSONExtractNumber
-					}
 					*relOnConds = append(*relOnConds,
-						extractFn(escRel+"."+c.schema.EdgePropsCol, k)+" = "+valSQL)
+						c.edgePropSQL(escRel, k, c.isNumericExpr(v))+" = "+valSQL)
 				}
 			}
 		}
@@ -609,7 +605,6 @@ func (c *Compiler) addRelFiltersToConditions(rel ast.RelationshipPattern, escRel
 func (c *Compiler) addNodeFiltersToConditions(node ast.NodePattern, nodeVar string, conditions *[]string) {
 	idSQL := c.getNodeIDSQL(nodeVar)
 	kindSQL := c.getNodeKindSQL(nodeVar)
-	propsSQL := c.getNodePropsSQL(nodeVar)
 	nVar := c.escapeVar(nodeVar)
 	for _, label := range node.Labels {
 		if _, remapped := c.nodeKindSource[nodeVar]; remapped {
@@ -628,12 +623,8 @@ func (c *Compiler) addNodeFiltersToConditions(node ast.NodePattern, nodeVar stri
 				case strings.ToLower(c.schema.NodeKindCol), "kind":
 					*conditions = append(*conditions, kindSQL+" = "+valSQL)
 				default:
-					extractFn := c.schema.Dialect.JSONExtract
-					if c.isNumericExpr(v) {
-						extractFn = c.schema.Dialect.JSONExtractNumber
-					}
 					*conditions = append(*conditions,
-						extractFn(propsSQL, k)+" = "+valSQL)
+						c.nodePropSQL(nodeVar, k, c.isNumericExpr(v))+" = "+valSQL)
 				}
 			}
 		}

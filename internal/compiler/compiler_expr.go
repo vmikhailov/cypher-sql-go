@@ -103,6 +103,32 @@ func (c *Compiler) visitIdentifier(id ast.IdentifierExpr) string {
 	return escaped
 }
 
+func (c *Compiler) nodePropSQL(nodeVar, propName string, numeric bool) string {
+	if _, remapped := c.nodePropsSource[nodeVar]; !remapped && len(c.schema.NodePromotedProps) > 0 {
+		if col, ok := c.schema.NodePromotedProps[propName]; ok && col != "" {
+			return c.escapeVar(nodeVar) + "." + col
+		}
+	}
+	extractFn := c.schema.Dialect.JSONExtract
+	if numeric {
+		extractFn = c.schema.Dialect.JSONExtractNumber
+	}
+	return extractFn(c.getNodePropsSQL(nodeVar), propName)
+}
+
+func (c *Compiler) edgePropSQL(edgeAlias, propName string, numeric bool) string {
+	if len(c.schema.EdgePromotedProps) > 0 {
+		if col, ok := c.schema.EdgePromotedProps[propName]; ok && col != "" {
+			return edgeAlias + "." + col
+		}
+	}
+	extractFn := c.schema.Dialect.JSONExtract
+	if numeric {
+		extractFn = c.schema.Dialect.JSONExtractNumber
+	}
+	return extractFn(edgeAlias+"."+c.schema.EdgePropsCol, propName)
+}
+
 func (c *Compiler) visitPropertyAccess(prop ast.PropertyAccessExpr) string {
 	return c.visitPropertyAccessTyped(prop, false)
 }
@@ -164,7 +190,7 @@ func (c *Compiler) visitPropertyAccessTyped(prop ast.PropertyAccessExpr, numeric
 		case "properties":
 			return v + "." + c.schema.EdgePropsCol
 		default:
-			return extractFn(v+"."+c.schema.EdgePropsCol, propName)
+			return c.edgePropSQL(v, propName, numeric)
 		}
 	}
 
@@ -176,7 +202,7 @@ func (c *Compiler) visitPropertyAccessTyped(prop ast.PropertyAccessExpr, numeric
 	case "properties":
 		return c.getNodePropsSQL(prop.Variable)
 	default:
-		return extractFn(c.getNodePropsSQL(prop.Variable), propName)
+		return c.nodePropSQL(prop.Variable, propName, numeric)
 	}
 }
 
@@ -561,7 +587,9 @@ func (c *Compiler) visitMapProjection(mp ast.MapProjectionExpr) (string, error) 
 				}
 			default:
 				if isDeclaredNode {
-					propSQL = c.schema.Dialect.JSONExtract(c.getNodePropsSQL(rawVar), elem.PropertyName)
+					propSQL = c.nodePropSQL(rawVar, elem.PropertyName, false)
+				} else if col, ok := c.schema.NodePromotedProps[elem.PropertyName]; ok {
+					propSQL = baseVar + "." + col
 				} else {
 					propSQL = c.schema.Dialect.JSONExtract(baseVar+"."+c.schema.NodePropsCol, elem.PropertyName)
 				}
@@ -988,7 +1016,7 @@ func (c *Compiler) buildSubqueryPath(path ast.PathPattern, prefix string) (strin
 						conditions = append(conditions, relVar+"."+c.schema.EdgeToCol+" = "+valSQL)
 					default:
 						conditions = append(conditions,
-							c.schema.Dialect.JSONExtract(relVar+"."+c.schema.EdgePropsCol, k)+" = "+valSQL)
+							c.edgePropSQL(relVar, k, false)+" = "+valSQL)
 					}
 				}
 			}
