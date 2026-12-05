@@ -19,6 +19,9 @@ type (
 	// SchemaConfig defines physical table and column mappings for Cypher to SQL compilation.
 	SchemaConfig = compiler.SchemaConfig
 
+	// PropertyType declares the canonical type of a JSON property for schema-aware SQL casting.
+	PropertyType = compiler.PropertyType
+
 	// CompiledQuery contains the generated SQL statement and associated parameters.
 	CompiledQuery = compiler.CompiledQuery
 
@@ -30,6 +33,15 @@ type (
 
 	// ListCompModel represents a list comprehension expression.
 	ListCompModel = compiler.ListCompModel
+)
+
+const (
+	PropString   = compiler.PropString
+	PropNumber   = compiler.PropNumber
+	PropInteger  = compiler.PropInteger
+	PropBoolean  = compiler.PropBoolean
+	PropDate     = compiler.PropDate
+	PropDateTime = compiler.PropDateTime
 )
 
 // SQLiteDialect returns the standard SQLite dialect implementation.

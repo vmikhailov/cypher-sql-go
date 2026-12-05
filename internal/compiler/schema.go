@@ -1,5 +1,19 @@
 package compiler
 
+// PropertyType declares the canonical data type of a JSON property so dialects with
+// text-returning JSON extraction (e.g. PostgreSQL `->>`) emit native typed SQL casts
+// across projections, comparisons, aggregations (SUM/AVG/MIN/MAX), and ORDER BY.
+type PropertyType string
+
+const (
+	PropString   PropertyType = "string"
+	PropNumber   PropertyType = "number"
+	PropInteger  PropertyType = "integer"
+	PropBoolean  PropertyType = "boolean"
+	PropDate     PropertyType = "date"
+	PropDateTime PropertyType = "datetime"
+)
+
 // SchemaConfig defines physical table and column mappings for Cypher to SQL compilation.
 type SchemaConfig struct {
 	// Dialect is the database dialect for SQL generation (default: SQLiteDialect()).
@@ -28,6 +42,9 @@ type SchemaConfig struct {
 	// EdgePromotedProps maps Cypher relationship property names (e.g. "weight") to physical columns
 	// on EdgesTable so the compiler emits direct column references instead of JSON extraction.
 	EdgePromotedProps map[string]string
+	// PropertyTypes maps JSON property names (e.g. "forecasted_revenue_usd", "last_timesheet")
+	// to their canonical PropertyType for schema-aware typed SQL extraction (e.g. PostgreSQL JSONB casts).
+	PropertyTypes map[string]PropertyType
 	// LabelResolver provides an optional hook to override SQL predicates for node labels.
 	LabelResolver func(nodeVar, label string) (string, bool)
 	// MaxPathTraversals caps the maximum number of recursive CTE rows for variable-length paths (default: 50000; <0 disables).

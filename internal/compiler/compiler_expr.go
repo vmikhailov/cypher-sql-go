@@ -103,17 +103,36 @@ func (c *Compiler) visitIdentifier(id ast.IdentifierExpr) string {
 	return escaped
 }
 
+func (c *Compiler) propType(propName string) PropertyType {
+	if len(c.schema.PropertyTypes) == 0 {
+		return ""
+	}
+	if t, ok := c.schema.PropertyTypes[propName]; ok && t != "" {
+		return t
+	}
+	if t, ok := c.schema.PropertyTypes[strings.ToLower(propName)]; ok && t != "" {
+		return t
+	}
+	return ""
+}
+
+func (c *Compiler) extractPropSQL(col, propName string, numeric bool) string {
+	if numeric {
+		return c.schema.Dialect.JSONExtractNumber(col, propName)
+	}
+	if typ := c.propType(propName); typ != "" && typ != PropString {
+		return c.schema.Dialect.JSONExtractTyped(col, propName, typ)
+	}
+	return c.schema.Dialect.JSONExtract(col, propName)
+}
+
 func (c *Compiler) nodePropSQL(nodeVar, propName string, numeric bool) string {
 	if _, remapped := c.nodePropsSource[nodeVar]; !remapped && len(c.schema.NodePromotedProps) > 0 {
 		if col, ok := c.schema.NodePromotedProps[propName]; ok && col != "" {
 			return c.escapeVar(nodeVar) + "." + col
 		}
 	}
-	extractFn := c.schema.Dialect.JSONExtract
-	if numeric {
-		extractFn = c.schema.Dialect.JSONExtractNumber
-	}
-	return extractFn(c.getNodePropsSQL(nodeVar), propName)
+	return c.extractPropSQL(c.getNodePropsSQL(nodeVar), propName, numeric)
 }
 
 func (c *Compiler) edgePropSQL(edgeAlias, propName string, numeric bool) string {
@@ -122,11 +141,7 @@ func (c *Compiler) edgePropSQL(edgeAlias, propName string, numeric bool) string 
 			return edgeAlias + "." + col
 		}
 	}
-	extractFn := c.schema.Dialect.JSONExtract
-	if numeric {
-		extractFn = c.schema.Dialect.JSONExtractNumber
-	}
-	return extractFn(edgeAlias+"."+c.schema.EdgePropsCol, propName)
+	return c.extractPropSQL(edgeAlias+"."+c.schema.EdgePropsCol, propName, numeric)
 }
 
 func (c *Compiler) visitPropertyAccess(prop ast.PropertyAccessExpr) string {
@@ -136,9 +151,8 @@ func (c *Compiler) visitPropertyAccess(prop ast.PropertyAccessExpr) string {
 func (c *Compiler) visitPropertyAccessTyped(prop ast.PropertyAccessExpr, numeric bool) string {
 	v := c.escapeVar(prop.Variable)
 	propName := prop.Property
-	extractFn := c.schema.Dialect.JSONExtract
-	if numeric {
-		extractFn = c.schema.Dialect.JSONExtractNumber
+	extractFn := func(col, p string) string {
+		return c.extractPropSQL(col, p, numeric)
 	}
 
 	if c.unwindVariables[prop.Variable] {
@@ -249,6 +263,12 @@ func (c *Compiler) visitLiteral(lit ast.LiteralExpr) string {
 		}
 		return strconv.FormatFloat(lit.NumVal, 'f', -1, 64)
 	case ast.LiteralBool:
+		if c.schema.Dialect.Name() == "postgres" {
+			if lit.BoolVal {
+				return "true"
+			}
+			return "false"
+		}
 		if lit.BoolVal {
 			return "1"
 		}

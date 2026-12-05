@@ -846,7 +846,11 @@ func (c *Compiler) processStageSplitCTE(
 			if s, err := c.visitExpression(ob.Expression); err == nil {
 				dir := "ASC"
 				if ob.IsDesc {
-					dir = "DESC"
+					if c.schema.Dialect.Name() == "postgres" {
+						dir = "DESC NULLS LAST"
+					} else {
+						dir = "DESC"
+					}
 				}
 				orderItems = append(orderItems, s+" "+dir)
 			}
@@ -1074,7 +1078,11 @@ func (c *Compiler) assembleQuerySQL(
 		if err == nil {
 			dir := "ASC"
 			if item.IsDesc {
-				dir = "DESC"
+				if c.schema.Dialect.Name() == "postgres" {
+					dir = "DESC NULLS LAST"
+				} else {
+					dir = "DESC"
+				}
 			}
 			orderItems = append(orderItems, exprSQL+" "+dir)
 		}

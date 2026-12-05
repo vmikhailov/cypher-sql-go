@@ -16,6 +16,10 @@ type Dialect interface {
 	// JSONExtractNumber returns a numeric expression extracting a number property from a JSON column.
 	JSONExtractNumber(column, property string) string
 
+	// JSONExtractTyped returns a typed SQL expression extracting a property from a JSON column
+	// according to its declared PropertyType (falling back to JSONExtract for strings/unknown).
+	JSONExtractTyped(column, property string, typ PropertyType) string
+
 	// ArrayAgg returns an aggregation expression collecting elements into an array.
 	ArrayAgg(expr string, filter string, distinct bool) string
 
@@ -75,6 +79,10 @@ func (d *sqliteDialect) JSONExtract(column, property string) string {
 
 func (d *sqliteDialect) JSONExtractNumber(column, property string) string {
 	return "json_extract(" + column + ", '$." + property + "')"
+}
+
+func (d *sqliteDialect) JSONExtractTyped(column, property string, typ PropertyType) string {
+	return d.JSONExtract(column, property)
 }
 
 func (d *sqliteDialect) ArrayAgg(expr string, filter string, distinct bool) string {
@@ -154,6 +162,17 @@ func (d *clickhouseDialect) JSONExtract(column, property string) string {
 
 func (d *clickhouseDialect) JSONExtractNumber(column, property string) string {
 	return "JSONExtractFloat(" + column + ", '" + property + "')"
+}
+
+func (d *clickhouseDialect) JSONExtractTyped(column, property string, typ PropertyType) string {
+	switch typ {
+	case PropNumber, PropInteger:
+		return d.JSONExtractNumber(column, property)
+	case PropBoolean:
+		return "JSONExtractBool(" + column + ", '" + property + "')"
+	default:
+		return d.JSONExtract(column, property)
+	}
 }
 
 func (d *clickhouseDialect) ArrayAgg(expr string, filter string, distinct bool) string {
@@ -270,7 +289,24 @@ func (d *postgresDialect) JSONExtract(column, property string) string {
 }
 
 func (d *postgresDialect) JSONExtractNumber(column, property string) string {
-	return "CAST(((" + column + ")::jsonb->>'" + property + "') AS DOUBLE PRECISION)"
+	raw := d.JSONExtract(column, property)
+	return "CASE WHEN " + raw + " ~ '^-?[0-9]+(\\.[0-9]+)?$' THEN (" + raw + ")::double precision END"
+}
+
+func (d *postgresDialect) JSONExtractTyped(column, property string, typ PropertyType) string {
+	raw := d.JSONExtract(column, property)
+	switch typ {
+	case PropNumber, PropInteger:
+		return d.JSONExtractNumber(column, property)
+	case PropDate:
+		return "CASE WHEN " + raw + " ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN LEFT(" + raw + ", 10)::date END"
+	case PropDateTime:
+		return "CASE WHEN " + raw + " ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}' THEN (" + raw + ")::timestamptz END"
+	case PropBoolean:
+		return "CASE WHEN LOWER(" + raw + ") IN ('true','false') THEN (" + raw + ")::boolean END"
+	default:
+		return raw
+	}
 }
 
 func (d *postgresDialect) ArrayAgg(expr string, filter string, distinct bool) string {

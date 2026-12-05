@@ -117,3 +117,37 @@ func TestPostgresDialect_ListsUnwindKeysAndQuantifiers(t *testing.T) {
 		}
 	}
 }
+
+func TestPostgresDialect_SchemaPropertyTypes(t *testing.T) {
+	cfg := cyphersql.PostgresSchemaConfig()
+	cfg.PropertyTypes = map[string]cyphersql.PropertyType{
+		"forecasted_revenue_usd": cyphersql.PropNumber,
+		"last_timesheet":         cyphersql.PropDate,
+		"is_active":              cyphersql.PropBoolean,
+	}
+
+	cypher := `
+		MATCH (p:Person)-[r:ASSIGNED_TO]->(pr:Project)-[:HAS_FINANCIALS]->(f:ProjectFinancials)
+		WHERE p.is_active = true AND r.last_timesheet >= '2026-01-01' AND f.forecasted_revenue_usd > 100000
+		RETURN p.name, SUM(f.forecasted_revenue_usd) AS total_rev, MAX(r.last_timesheet) AS latest_ts
+		ORDER BY total_rev DESC
+		LIMIT 10
+	`
+	compiled, err := cyphersql.CompileWithSchema(cypher, cfg)
+	if err != nil {
+		t.Fatalf("unexpected compile error: %v", err)
+	}
+
+	for _, want := range []string{
+		"::boolean END = true",
+		"LEFT(((r.properties)::jsonb->>'last_timesheet'), 10)::date END >= '2026-01-01'",
+		"::double precision END > 100000",
+		"SUM(CASE WHEN ((f.properties)::jsonb->>'forecasted_revenue_usd')",
+		"MAX(CASE WHEN ((r.properties)::jsonb->>'last_timesheet')",
+		"DESC NULLS LAST",
+	} {
+		if !strings.Contains(compiled.SQL, want) {
+			t.Errorf("expected Postgres typed SQL to contain %q, got:\n%s", want, compiled.SQL)
+		}
+	}
+}
