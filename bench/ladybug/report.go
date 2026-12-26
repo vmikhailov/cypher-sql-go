@@ -95,8 +95,13 @@ func printSummaryReport(results []BenchmarkQueryResult, sqlIngest, lbugIngest In
 	fmt.Println("---------------------------------------------------------------------------------------------------------")
 	fmt.Println("                       SPLIT WORKLOAD METRICS: DUAL-USE EMBEDDED PROFILE (SPEC STYLE)                   ")
 	fmt.Println("---------------------------------------------------------------------------------------------------------")
-	fmt.Printf("  [1] INTERACTIVE UI & POINT LOOKUPS (OLTP - 5 Queries, 60%% Weight): %8.1f pts (Ladybug: 100.0 pts) -> %.2fx SQLite Faster\n",
-		oltpGeoMean, oltpGeoMean/100.0)
+	fmt.Printf("  [1] INTERACTIVE UI & POINT LOOKUPS (OLTP - 5 Queries, 60%% Weight): %8.1f pts (Ladybug: 100.0 pts) -> ",
+		oltpGeoMean)
+	if oltpGeoMean >= 100.0 {
+		fmt.Printf("%.2fx SQLite Faster\n", oltpGeoMean/100.0)
+	} else {
+		fmt.Printf("%.2fx Ladybug Faster\n", 100.0/oltpGeoMean)
+	}
 	fmt.Printf("  [2] WHOLE-GRAPH STRUCTURAL ANALYSIS (OLAP - 5 Queries, 35%% Weight): %8.1f pts (Ladybug: 100.0 pts) -> ",
 		olapGeoMean)
 	if olapGeoMean >= 100.0 {
@@ -175,8 +180,13 @@ func writeMarkdownReport(filePath string, sqlIngest, lbugIngest IngestResult, re
 
 	sb.WriteString("| Workload Dimension | Operational Weight | Embedded Use Case | `cypher-sql-go` (SQLite) | LadybugDB Baseline | Architectural Advantage |\n")
 	sb.WriteString("| :--- | :---: | :--- | :---: | :---: | :--- |\n")
-	sb.WriteString(fmt.Sprintf("| **Interactive UI & Point Lookups (OLTP)** | **60%%** | Direct callers, symbol lookups, UI inspection (`LIMIT`, point seeks) | **%.1f pts** | 100.0 pts | **%.2fx SQLite Faster** |\n",
-		oltpGeoMean, oltpGeoMean/100.0))
+	if oltpGeoMean >= 100.0 {
+		sb.WriteString(fmt.Sprintf("| **Interactive UI & Point Lookups (OLTP)** | **60%%** | Direct callers, symbol lookups, UI inspection (`LIMIT`, point seeks) | **%.1f pts** | 100.0 pts | **%.2fx SQLite Faster** |\n",
+			oltpGeoMean, oltpGeoMean/100.0))
+	} else {
+		sb.WriteString(fmt.Sprintf("| **Interactive UI & Point Lookups (OLTP)** | **60%%** | Direct callers, symbol lookups, UI inspection (`LIMIT`, point seeks) | **%.1f pts** | 100.0 pts | **%.2fx LadybugDB Faster** |\n",
+			oltpGeoMean, 100.0/oltpGeoMean))
+	}
 	if olapGeoMean >= 100.0 {
 		sb.WriteString(fmt.Sprintf("| **Whole-Graph Structural Analysis (OLAP)** | **35%%** | Circular dependencies, impact radius, dead paths (unconstrained, deep paths) | **%.1f pts** | 100.0 pts | **%.2fx SQLite Faster** |\n",
 			olapGeoMean, olapGeoMean/100.0))
@@ -194,8 +204,13 @@ func writeMarkdownReport(filePath string, sqlIngest, lbugIngest IngestResult, re
 
 	sb.WriteString("### Execution-Only vs. End-to-End Latency Breakdown\n")
 	sb.WriteString("To isolate database compute from Go runtime AST transpilation, both comparisons are tracked:\n")
-	sb.WriteString(fmt.Sprintf("- **OLTP Execution-Only (Precompiled SQLite vs. Prepared Ladybug)**: `%.1f pts` (%.2fx SQLite)\n",
-		oltpExecGeoMean, oltpExecGeoMean/100.0))
+	if oltpExecGeoMean >= 100.0 {
+		sb.WriteString(fmt.Sprintf("- **OLTP Execution-Only (Precompiled SQLite vs. Prepared Ladybug)**: `%.1f pts` (%.2fx SQLite)\n",
+			oltpExecGeoMean, oltpExecGeoMean/100.0))
+	} else {
+		sb.WriteString(fmt.Sprintf("- **OLTP Execution-Only (Precompiled SQLite vs. Prepared Ladybug)**: `%.1f pts` (%.2fx Ladybug)\n",
+			oltpExecGeoMean, 100.0/oltpExecGeoMean))
+	}
 	if olapExecGeoMean >= 100.0 {
 		sb.WriteString(fmt.Sprintf("- **OLAP Execution-Only (Precompiled SQLite vs. Prepared Ladybug)**: `%.1f pts` (%.2fx SQLite)\n\n",
 			olapExecGeoMean, olapExecGeoMean/100.0))

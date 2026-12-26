@@ -6,15 +6,17 @@
 
 An **embedded read-only OpenCypher to SQL compiler & query transpiler** written in pure Go.
 
-`cyphersql` translates declarative graph queries (OpenCypher) into fast, deterministic SQLite and ClickHouse queries
+`cyphersql` translates declarative graph queries (OpenCypher) into fast, deterministic **SQLite**, **PostgreSQL (JSONB)**, and **ClickHouse** queries
 using relational indexes and JSON functions. **Zero external services, zero native C++ binaries (100% CGO-free),
 read-only safety for AI agents, in-process execution.**
 
 > [!TIP]
-> ### ⚡ Performance Benchmarks: Balanced In-Process Workload (SPEC / LDBC Style)
-> In head-to-head benchmarking on **100,000 Nodes and 198,000 Relationships** across 10 balanced queries (5 OLTP + 5 OLAP):
-> - **vs. LadybugDB (Native C++):** `cypher-sql-go` delivers a **7.06x speedup on Transactional/OLTP queries** (point lookups & localized traversals), while LadybugDB leads on **Analytical/OLAP full joins & deep paths (1.65x–3.2x faster)**. 📊 **[Read LadybugDB Benchmark Report (bench/ladybug/README.md) →](bench/ladybug/README.md)**
-> - **vs. DuckDB + DuckPGQ (Embedded OLAP):** `cypher-sql-go` delivers a **4.96x speedup on Transactional/OLTP queries** (up to 30.1x on hierarchy seeks), while DuckDB excels on **Analytical/OLAP full joins & aggregations (2.91x–5.8x faster)**. 🦆 **[Read DuckDB Benchmark Report (bench/duckdb/README.md) →](bench/duckdb/README.md)**
+> ### ⚡ Performance Benchmarks: Balanced In-Process & 21M-Scale Workloads (SPEC / LDBC Style)
+> - **298K Entities (100K Nodes / 198K Edges, In-Memory Cache):**
+>   - **vs. LadybugDB (Native C++):** `cypher-sql-go` delivers a **6.31x speedup on Transactional/OLTP queries** (point lookups & localized traversals), while LadybugDB leads on **Analytical/OLAP full joins & deep paths (1.92x overall, up to 3.2x)**. 📊 **[Read LadybugDB Report →](bench/ladybug/README.md)**
+>   - **vs. DuckDB + DuckPGQ (Embedded OLAP):** `cypher-sql-go` delivers a **5.37x speedup on Transactional/OLTP queries** (up to 32x on hierarchy seeks), while DuckDB leads on **Analytical/OLAP full joins & aggregations (2.93x overall, up to 5.6x)**. 🦆 **[Read DuckDB Report →](bench/duckdb/README.md)**
+> - **21M Entities (1M Nodes / 20M Edges — 2.3 GB SQLite vs. ~400 MB DuckDB/LadybugDB):**
+>   - SQLite + `cypher-sql-go` still wins on **early-exit `LIMIT` traversals** (`0.71 ms` on 2-hop `LIMIT 50` — **9.1x faster than LadybugDB, 17.9x faster than DuckDB**) and **anchored deep recursion `k=1..5`** (`44.9 ms` vs. DuckPGQ **`7.4 seconds`** — **165x faster**), while LadybugDB/DuckDB lead by **10x–46x** on full-graph analytical scans. 📈 **[Read 21M Scale Study →](bench_1m_20m/README.md)**
 
 ---
 
@@ -26,7 +28,7 @@ Memgraph) or hand-writing complex 200-line SQL recursive CTEs.
 
 `cyphersql` bridges this gap:
 * **Write Cypher:** Clean, declarative graph queries that LLMs and AI agents excel at generating.
-* **Run on SQLite & ClickHouse:** Rock-solid relational storage or blazing-fast columnar engines.
+* **Run on SQLite, PostgreSQL & ClickHouse:** Rock-solid embedded storage, production Postgres with JSONB/RLS, or blazing-fast columnar analytics.
 * **Read-Only by Design:** Safe for LLM agents, Model Context Protocol (MCP) tools, and analytics without risk of
   destructive queries (`DROP`, `DELETE`, `CREATE`).
 * **CGO-Free:** Fully compatible with pure-Go SQLite drivers (`modernc.org/sqlite`) for seamless cross-compilation.
@@ -151,20 +153,25 @@ cfg.LabelResolver = func(nodeVar, label string) (string, bool) {
 compiled, err := cyphersql.CompileWithSchema(cypherQuery, cfg)
 ```
 
-### 3. Multi-Engine Dialects (SQLite & ClickHouse)
+### 3. Multi-Engine Dialects (SQLite, PostgreSQL & ClickHouse)
 
-For massive multi-million or billion-edge scale, switch the compiler dialect to **ClickHouse**:
+Switch the compiler dialect to **PostgreSQL (JSONB)** for multi-tenant production services (including Row-Level Security) or **ClickHouse** for massive multi-million / billion-edge OLAP graphs:
 
 ```go
+// Compile for PostgreSQL with native JSONB operators and positional $1 parameters
+pgConfig := cyphersql.PostgresSchemaConfig()
+pgCompiled, err := cyphersql.CompileWithSchema(cypherQuery, pgConfig)
+
 // Compile for ClickHouse with native JSONExtractString, groupArrayIf, and arrayJoin
 chConfig := cyphersql.ClickHouseSchemaConfig()
-compiled, err := cyphersql.CompileWithSchema(cypherQuery, chConfig)
+chCompiled, err := cyphersql.CompileWithSchema(cypherQuery, chConfig)
 ```
 
-| Dialect | Property Extraction | List Aggregation (`collect`) | Array Literals |
-| :--- | :--- | :--- | :--- |
-| **SQLite** (default) | `json_extract(p, '$.name')` | `json_group_array(name) FILTER (...)` | `json_array(...)` |
-| **ClickHouse** | `JSONExtractString(p, 'name')` | `groupArrayIf(name, name != '')` | `[items...]` |
+| Dialect | Property Extraction | List Aggregation (`collect`) | Array Literals | Parameters |
+| :--- | :--- | :--- | :--- | :--- |
+| **SQLite** (default) | `json_extract(p, '$.name')` | `json_group_array(name) FILTER (...)` | `json_array(...)` | `@name` |
+| **PostgreSQL (JSONB)** | `((p)::jsonb->>'name')` | `COALESCE(jsonb_agg(name) FILTER (...), '[]'::jsonb)` | `jsonb_build_array(...)` | `$1, $2, ...` |
+| **ClickHouse** | `JSONExtractString(p, 'name')` | `groupArrayIf(name, name != '')` | `[items...]` | `{name:String}` |
 
 ---
 
@@ -307,8 +314,9 @@ In production embedded software, databases serve queries continuously across mil
 
 > 📖 **Comprehensive Methodology & Detailed Reports**:
 > - 📐 **[Unified Benchmark Methodology & Scoring Specification](bench/METHODOLOGY.md)**
-> - 📊 **[LadybugDB Head-to-Head Report & Latency Profiles (bench/ladybug/README.md)](bench/ladybug/README.md)**
-> - 🦆 **[DuckDB + DuckPGQ Head-to-Head Report & Latency Profiles (bench/duckdb/README.md)](bench/duckdb/README.md)**
+> - 📊 **[LadybugDB Head-to-Head Report — 298K Entities (bench/ladybug/README.md)](bench/ladybug/README.md)**
+> - 🦆 **[DuckDB + DuckPGQ Head-to-Head Report — 298K Entities (bench/duckdb/README.md)](bench/duckdb/README.md)**
+> - 📈 **[High-Volume Scale Study — 1M Nodes / 20M Edges (bench_1m_20m/README.md)](bench_1m_20m/README.md)** ([LadybugDB 20M](bench_1m_20m/LADYBUG_20M_REPORT.md) · [DuckDB 20M](bench_1m_20m/DUCKDB_20M_REPORT.md))
 
 #### Reproduce the Benchmarks
 ```bash

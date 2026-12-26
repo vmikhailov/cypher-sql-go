@@ -48,3 +48,4 @@ bench_data/*.db
 bench_data/*.duckdb
 bench/**/data/*.csv
 bench_data/*.csv
+bench_data_20m/
