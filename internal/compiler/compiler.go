@@ -571,6 +571,7 @@ func (c *Compiler) processPathElementAt(
 }
 
 func (c *Compiler) addRelFiltersToConditions(rel ast.RelationshipPattern, escRel string, relOnConds *[]string) {
+	c.appendACLEdgePredicate(escRel, relOnConds)
 	if len(rel.Types) == 1 {
 		*relOnConds = append(*relOnConds, escRel+"."+c.schema.EdgeKindCol+" = '"+SanitizeSQLLiteral(rel.Types[0])+"'")
 	} else if len(rel.Types) > 1 {
@@ -606,6 +607,7 @@ func (c *Compiler) addNodeFiltersToConditions(node ast.NodePattern, nodeVar stri
 	idSQL := c.getNodeIDSQL(nodeVar)
 	kindSQL := c.getNodeKindSQL(nodeVar)
 	nVar := c.escapeVar(nodeVar)
+	c.appendACLNodePredicate(idSQL, conditions)
 	for _, label := range node.Labels {
 		if _, remapped := c.nodeKindSource[nodeVar]; remapped {
 			*conditions = append(*conditions, kindSQL+" = '"+SanitizeSQLLiteral(label)+"'")
@@ -1176,7 +1178,7 @@ func (c *Compiler) processUnwinds(unwinds []ast.UnwindClause) error {
 // processCalls compiles CALL { ... } subqueries in isolation and binds their returned aliases into subquery expressions.
 func (c *Compiler) processCalls(calls []ast.CallClause) error {
 	for _, call := range calls {
-		subCompiler := NewCompilerWithOptions(call.Subquery, c.initialParams, c.schema)
+		subCompiler := c.newSubCompiler(call.Subquery)
 		for node := range c.declaredNodes {
 			subCompiler.declaredNodes[node] = true
 		}
@@ -1190,9 +1192,7 @@ func (c *Compiler) processCalls(calls []ast.CallClause) error {
 		if err != nil {
 			return err
 		}
-		for k, v := range subCompiled.Params {
-			c.params[k] = v
-		}
+		c.mergeSubCompilerParams(subCompiler, subCompiled)
 		for _, item := range call.Subquery.Return.Items {
 			alias := item.Alias
 			if alias == "" {
@@ -1216,14 +1216,12 @@ func (c *Compiler) appendUnions(baseSQL string, unions []ast.UnionClause) string
 	var sb strings.Builder
 	sb.WriteString(baseSQL)
 	for _, u := range unions {
-		subCompiler := NewCompilerWithOptions(u.Query, c.initialParams, c.schema)
+		subCompiler := c.newSubCompiler(u.Query)
 		subCompiled, err := subCompiler.Compile()
 		if err != nil {
 			continue
 		}
-		for k, v := range subCompiled.Params {
-			c.params[k] = v
-		}
+		c.mergeSubCompilerParams(subCompiler, subCompiled)
 		sb.WriteString("\n")
 		if u.IsAll {
 			sb.WriteString("UNION ALL\n")

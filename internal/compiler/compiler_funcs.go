@@ -404,23 +404,27 @@ func (c *Compiler) compileScalarFunction(lower string, fn ast.FunctionCallExpr) 
 							colName = c.schema.EdgeToCol
 						}
 						nodeIDExpr := c.escapeVar(relId.Name) + "." + colName
+						aclSuffix := ""
+						if pred := c.aclNodePredicate("_sn." + c.schema.NodeIDCol); pred != "" {
+							aclSuffix = " AND " + pred
+						}
 						switch strings.ToLower(propName) {
 						case "id", strings.ToLower(c.schema.NodeIDCol):
 							return nodeIDExpr, true, nil
 						case "kind", "label", strings.ToLower(c.schema.NodeKindCol):
-							return fmt.Sprintf("(SELECT _sn.%s FROM %s _sn WHERE _sn.%s = %s)",
-								c.schema.NodeKindCol, c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr), true, nil
+							return fmt.Sprintf("(SELECT _sn.%s FROM %s _sn WHERE _sn.%s = %s%s)",
+								c.schema.NodeKindCol, c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr, aclSuffix), true, nil
 						case "properties", strings.ToLower(c.schema.NodePropsCol):
-							return fmt.Sprintf("(SELECT _sn.%s FROM %s _sn WHERE _sn.%s = %s)",
-								c.schema.NodePropsCol, c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr), true, nil
+							return fmt.Sprintf("(SELECT _sn.%s FROM %s _sn WHERE _sn.%s = %s%s)",
+								c.schema.NodePropsCol, c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr, aclSuffix), true, nil
 						default:
-							propExpr := c.schema.Dialect.JSONExtract("_sn."+c.schema.NodePropsCol, propName)
+							propExpr := c.extractPropSQL("_sn."+c.schema.NodePropsCol, propName, false)
 							if col, ok := c.schema.NodePromotedProps[propName]; ok {
 								propExpr = "_sn." + col
 							}
-							return fmt.Sprintf("(SELECT %s FROM %s _sn WHERE _sn.%s = %s)",
+							return fmt.Sprintf("(SELECT %s FROM %s _sn WHERE _sn.%s = %s%s)",
 								propExpr,
-								c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr), true, nil
+								c.schema.NodesTable, c.schema.NodeIDCol, nodeIDExpr, aclSuffix), true, nil
 						}
 					}
 				}

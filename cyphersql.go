@@ -1,6 +1,6 @@
 // Package cyphersql provides an embedded read-only OpenCypher to SQL compiler.
 // It transpiles graph pattern matching, path traversals, quantifiers, and aggregations
-// into fast, deterministic SQLite and ClickHouse queries using relational indexes and JSON functions.
+// into fast, deterministic SQLite, PostgreSQL, and ClickHouse queries using relational indexes and JSON functions.
 package cyphersql
 
 import (
@@ -21,6 +21,9 @@ type (
 
 	// PropertyType declares the canonical type of a JSON property for schema-aware SQL casting.
 	PropertyType = compiler.PropertyType
+
+	// ACLConfig enables compile-time row-level allow/deny access control on nodes and edges.
+	ACLConfig = compiler.ACLConfig
 
 	// CompiledQuery contains the generated SQL statement and associated parameters.
 	CompiledQuery = compiler.CompiledQuery

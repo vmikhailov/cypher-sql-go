@@ -14,6 +14,34 @@ const (
 	PropDateTime PropertyType = "datetime"
 )
 
+// ACLConfig enables compile-time row-level allow/deny access control enforced via
+// EXISTS / NOT EXISTS predicates against an ACL table (never multiplying rows).
+//
+// Default semantics are fail-closed (default-deny):
+//   - When Subjects is empty or nil, the compiler emits "1 = 0" so no rows are returned.
+//   - A node is visible iff at least one matching row has Effect == AllowValue (default "allow")
+//     AND no matching row has Effect == DenyValue (default "deny"). Explicit deny always wins.
+//   - An edge is visible iff both its From and To endpoint nodes are visible.
+//
+// Subject values are always passed as bound query parameters (never interpolated into SQL).
+type ACLConfig struct {
+	// Table is the ACL table name (default: "node_acl").
+	Table string
+	// NodeIDCol is the column referencing the node ID (default: "node_id").
+	NodeIDCol string
+	// SubjectCol is the column holding the principal/role/group ID (default: "subject_id").
+	SubjectCol string
+	// EffectCol is the column holding the allow/deny effect (default: "effect").
+	EffectCol string
+	// AllowValue is the value representing an allow grant (default: "allow").
+	AllowValue string
+	// DenyValue is the value representing an explicit deny (default: "deny").
+	DenyValue string
+	// Subjects are the trusted caller principals (user ID, group IDs, roles) bound as parameters.
+	// Empty or nil fails closed ("1 = 0").
+	Subjects []string
+}
+
 // SchemaConfig defines physical table and column mappings for Cypher to SQL compilation.
 type SchemaConfig struct {
 	// Dialect is the database dialect for SQL generation (default: SQLiteDialect()).
@@ -47,6 +75,8 @@ type SchemaConfig struct {
 	PropertyTypes map[string]PropertyType
 	// LabelResolver provides an optional hook to override SQL predicates for node labels.
 	LabelResolver func(nodeVar, label string) (string, bool)
+	// ACL enables compile-time row-level allow/deny filtering when non-nil.
+	ACL *ACLConfig
 	// MaxPathTraversals caps the maximum number of recursive CTE rows for variable-length paths (default: 50000; <0 disables).
 	MaxPathTraversals int
 }

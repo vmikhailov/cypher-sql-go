@@ -46,6 +46,9 @@ func (c *Compiler) validateQuery(q *ast.Query) error {
 			return err
 		}
 	}
+	if err := c.validateACL(); err != nil {
+		return err
+	}
 
 	if q == nil {
 		return nil
@@ -248,7 +251,13 @@ func (c *Compiler) validateExpr(expr ast.Expression) error {
 		}
 		return ValidateIdentifier("property", e.Property)
 	case ast.ParameterExpr:
-		return ValidateIdentifier("parameter", e.Name)
+		if err := ValidateIdentifier("parameter", e.Name); err != nil {
+			return err
+		}
+		if c.schema.ACL != nil && isReservedACLParam(e.Name) {
+			return fmt.Errorf("parameter %q uses reserved ACL prefix %q", e.Name, aclParamPrefix)
+		}
+		return nil
 	case ast.FunctionCallExpr:
 		if err := ValidateIdentifier("function", e.Name); err != nil {
 			return err

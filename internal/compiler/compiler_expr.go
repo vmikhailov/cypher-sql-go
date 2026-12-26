@@ -845,11 +845,8 @@ func (c *Compiler) compileCorrelatedSubquery(subQuery *ast.Query, matches []ast.
 		}
 	}
 
-	subCompiler := NewCompilerWithOptions(&qCopy, c.initialParams, c.schema)
+	subCompiler := c.newSubCompiler(&qCopy)
 	subCompiler.varIndex = c.varIndex + 100
-	subCompiler.paramIndex = c.paramIndex
-	subCompiler.paramSlots = c.paramSlots
-	subCompiler.paramOrder = c.paramOrder
 	for k, v := range c.declaredNodes {
 		subCompiler.declaredNodes[k] = v
 	}
@@ -883,8 +880,7 @@ func (c *Compiler) compileCorrelatedSubquery(subQuery *ast.Query, matches []ast.
 		return "", err
 	}
 	c.varIndex = subCompiler.varIndex
-	c.paramIndex = subCompiler.paramIndex
-	c.paramOrder = subCompiler.paramOrder
+	c.mergeSubCompilerParams(subCompiler, compiledSub)
 
 	if isExists {
 		return "EXISTS (" + compiledSub.SQL + ")", nil
@@ -1022,6 +1018,7 @@ func (c *Compiler) buildSubqueryPath(path ast.PathPattern, prefix string) (strin
 			conditions = append(conditions,
 				relVar+"."+c.schema.EdgeKindCol+" IN ('"+strings.Join(escapedTypes, "', '")+"')")
 		}
+		c.appendACLEdgePredicate(relVar, &conditions)
 
 		if elem.Relationship.Properties != nil {
 			for k, v := range elem.Relationship.Properties {

@@ -173,6 +173,21 @@ chCompiled, err := cyphersql.CompileWithSchema(cypherQuery, chConfig)
 | **PostgreSQL (JSONB)** | `((p)::jsonb->>'name')` | `COALESCE(jsonb_agg(name) FILTER (...), '[]'::jsonb)` | `jsonb_build_array(...)` | `$1, $2, ...` |
 | **ClickHouse** | `JSONExtractString(p, 'name')` | `groupArrayIf(name, name != '')` | `[items...]` | `{name:String}` |
 
+### 4. Compile-Time Row-Level ACL (`ACLConfig`)
+
+For multi-user or multi-tenant knowledge graphs (including embedded SQLite without database-level RLS), set `SchemaConfig.ACL` to enforce default-deny, explicit-deny-wins row-level access control at query compilation time:
+
+```go
+cfg := cyphersql.DefaultSchemaConfig()
+cfg.ACL = &cyphersql.ACLConfig{
+    Subjects: []string{"user:alice", "group:engineering"}, // bound as parameters, never interpolated
+}
+compiled, err := cyphersql.CompileWithSchema(cypherQuery, cfg)
+```
+
+* Uses correlated `EXISTS (allow) AND NOT EXISTS (deny)` predicates against `node_acl(node_id, subject_id, effect)` — **zero row multiplication** (preserves `COUNT`, `SUM`, `DISTINCT`) across `MATCH`, `OPTIONAL MATCH`, variable-length traversals, `EXISTS`/`COUNT`/`CALL` subqueries, and `UNION`.
+* **Fail-closed:** empty `Subjects` emits `1 = 0`; reserved `acl_subject_*` parameters are rejected from caller inputs and query ASTs.
+
 ---
 
 ## Runnable Examples

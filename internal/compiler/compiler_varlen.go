@@ -41,8 +41,9 @@ func (c *Compiler) processVarLenStep(
 	c.varLenRels[relVar] = true
 	c.varLenRels[escRel] = true
 
-	// Collect edge filters (types + properties)
+	// Collect edge filters (types + properties + ACL)
 	var edgeFilterConds []string
+	c.appendACLEdgePredicate("e", &edgeFilterConds)
 	if len(rel.Types) == 1 {
 		edgeFilterConds = append(edgeFilterConds, "e."+c.schema.EdgeKindCol+" = '"+SanitizeSQLLiteral(rel.Types[0])+"'")
 	} else if len(rel.Types) > 1 {
@@ -478,6 +479,7 @@ func (c *Compiler) collectNeighborAnchorFilters(endpointVar string, seedAlias st
 					continue
 				}
 				var edgeConds []string
+				c.appendACLEdgePredicate("nb_e", &edgeConds)
 				if len(el.Relationship.Types) == 1 {
 					edgeConds = append(edgeConds, "nb_e."+c.schema.EdgeKindCol+" = '"+SanitizeSQLLiteral(el.Relationship.Types[0])+"'")
 				} else if len(el.Relationship.Types) > 1 {
